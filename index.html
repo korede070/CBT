@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>CBT System</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:Arial;background:#0d6efd}
+.box{
+  background:#fff;
+  max-width:1000px;
+  margin:12px auto;
+  padding:16px;
+  border-radius:10px;
+}
+.hidden{display:none}
+h2,h3{text-align:center}
+input,select,button{
+  width:100%;
+  padding:14px;
+  margin:8px 0;
+  font-size:16px;
+}
+button{
+  background:#0d6efd;
+  color:#fff;
+  border:none;
+  border-radius:8px;
+}
+button.danger{background:#dc3545}
+.nav{
+  display:flex;
+  flex-wrap:wrap;
+  gap:8px;
+}
+.nav button{flex:1 1 48%}
+label{
+  display:flex;
+  gap:10px;
+  align-items:center;
+  padding:12px;
+  border:1px solid #ddd;
+  border-radius:8px;
+  margin:8px 0;
+}
+.table-wrap{overflow-x:auto}
+table{width:100%;border-collapse:collapse}
+th,td{border:1px solid #ccc;padding:8px;font-size:14px}
+@media(min-width:768px){.nav button{flex:1}}
+</style>
+</head>
+
+<body>
+
+<!-- LOGIN -->
+<div class="box" id="loginBox">
+  <h2>CBT LOGIN</h2>
+  <select id="roleSelect">
+    <option value="student">Student</option>
+    <option value="admin">Admin</option>
+  </select>
+  <input id="usernameInput" placeholder="Username">
+  <input id="passwordInput" type="password" placeholder="Password">
+  <button id="loginBtn">Login</button>
+</div>
+
+<!-- ADMIN -->
+<div class="box hidden" id="adminBox">
+  <h2>ADMIN DASHBOARD</h2>
+  <div class="nav">
+    <button onclick="showAdmin('addQ')">Add Question</button>
+    <button onclick="showAdmin('viewQ')">View Questions</button>
+    <button onclick="showAdmin('addExam')">Add Exam</button>
+    <button onclick="showAdmin('viewExam')">View Exams</button>
+    <button onclick="showAdmin('addStudent')">Add Student</button>
+    <button onclick="showAdmin('viewStudent')">View Students</button>
+    <button onclick="showAdmin('viewResult')">View Results</button>
+    <button onclick="logout()">Logout</button>
+  </div>
+
+  <div id="addQ" class="adminSection hidden">
+    <h3>Add Question</h3>
+    <input id="q" placeholder="Question">
+    <input id="a" placeholder="Option A">
+    <input id="b" placeholder="Option B">
+    <input id="c" placeholder="Option C">
+    <input id="d" placeholder="Option D">
+    <select id="ans">
+      <option>A</option><option>B</option><option>C</option><option>D</option>
+    </select>
+    <button onclick="addQuestion()">Save</button>
+  </div>
+
+  <div id="viewQ" class="adminSection hidden">
+    <h3>Questions</h3>
+    <div class="table-wrap"><table id="qTable"></table></div>
+  </div>
+
+  <div id="addExam" class="adminSection hidden">
+    <h3>Add Exam</h3>
+    <input id="examTitle" placeholder="Exam Title">
+    <input id="examTime" type="number" placeholder="Time (minutes)">
+    <button onclick="addExam()">Save</button>
+  </div>
+
+  <div id="viewExam" class="adminSection hidden">
+    <h3>Exams</h3>
+    <div class="table-wrap"><table id="examTable"></table></div>
+  </div>
+
+  <div id="addStudent" class="adminSection hidden">
+    <h3>Add Student</h3>
+    <input id="stuName" placeholder="Name">
+    <input id="stuUser" placeholder="Username">
+    <input id="stuPass" placeholder="Password">
+    <button onclick="addStudent()">Save</button>
+  </div>
+
+  <div id="viewStudent" class="adminSection hidden">
+    <h3>Students</h3>
+    <div class="table-wrap"><table id="studentTable"></table></div>
+  </div>
+
+  <div id="viewResult" class="adminSection hidden">
+    <h3>Results</h3>
+    <div class="table-wrap"><table id="resultTable"></table></div>
+  </div>
+</div>
+
+<!-- EXAM -->
+<div class="box hidden" id="examBox">
+  <h3 id="timerText"></h3>
+  <h3 id="questionText"></h3>
+  <label><input type="radio" name="opt" value="A"><span id="oa"></span></label>
+  <label><input type="radio" name="opt" value="B"><span id="ob"></span></label>
+  <label><input type="radio" name="opt" value="C"><span id="oc"></span></label>
+  <label><input type="radio" name="opt" value="D"><span id="od"></span></label>
+  <button onclick="nextQuestion()">Next</button>
+</div>
+
+<!-- RESULT -->
+<div class="box hidden" id="resultBox">
+  <h2>RESULT</h2>
+  <p>Name: <span id="rName"></span></p>
+  <p>Score: <span id="rScore"></span></p>
+  <button onclick="logout()">Logout</button>
+</div>
+
+<script>
+/* STORAGE */
+let questions = JSON.parse(localStorage.getItem("questions")) || [];
+let exams = JSON.parse(localStorage.getItem("exams")) || [];
+let students = JSON.parse(localStorage.getItem("students")) || [];
+let results = JSON.parse(localStorage.getItem("results")) || [];
+
+/* STATE */
+let index=0, score=0, time=0, timer=null, finished=false;
+
+/* LOGIN */
+document.getElementById("loginBtn").onclick = ()=>{
+  const role = roleSelect.value;
+  const u = usernameInput.value.trim();
+  const p = passwordInput.value.trim();
+
+  if(role==="admin"){
+    if(u==="admin" && p==="1234") show("adminBox");
+    else alert("Wrong admin login");
+  }else{
+    const s = students.find(x=>x.user===u && x.pass===p);
+    if(!s) return alert("Invalid student");
+    localStorage.setItem("currentStudent", s.name);
+    startExam();
+  }
+};
+
+/* UI */
+function show(id){
+  document.querySelectorAll(".box").forEach(b=>b.classList.add("hidden"));
+  document.getElementById(id).classList.remove("hidden");
+}
+function showAdmin(id){
+  document.querySelectorAll(".adminSection").forEach(s=>s.classList.add("hidden"));
+  document.getElementById(id).classList.remove("hidden");
+  if(id==="viewQ") loadQ();
+  if(id==="viewExam") loadExam();
+  if(id==="viewStudent") loadStudents();
+  if(id==="viewResult") loadResults();
+}
+
+/* QUESTIONS */
+function addQuestion(){
+  if(!q.value) return alert("Empty question");
+  questions.push({q:q.value,a:a.value,b:b.value,c:c.value,d:d.value,ans:ans.value});
+  localStorage.setItem("questions",JSON.stringify(questions));
+  alert("Saved");
+}
+function loadQ(){
+  qTable.innerHTML="<tr><th>#</th><th>Question</th><th>Action</th></tr>";
+  questions.forEach((x,i)=>{
+    qTable.innerHTML+=`<tr><td>${i+1}</td><td>${x.q}</td>
+    <td><button class="danger" onclick="deleteQuestion(${i})">Delete</button></td></tr>`;
+  });
+}
+function deleteQuestion(i){
+  questions.splice(i,1);
+  localStorage.setItem("questions",JSON.stringify(questions));
+  loadQ();
+}
+
+/* EXAMS */
+function addExam(){
+  exams.push({title:examTitle.value,time:Number(examTime.value)});
+  localStorage.setItem("exams",JSON.stringify(exams));
+  alert("Saved");
+}
+function loadExam(){
+  examTable.innerHTML="<tr><th>#</th><th>Title</th><th>Time</th><th>Action</th></tr>";
+  exams.forEach((x,i)=>{
+    examTable.innerHTML+=`<tr><td>${i+1}</td><td>${x.title}</td><td>${x.time} min</td>
+    <td><button class="danger" onclick="deleteExam(${i})">Delete</button></td></tr>`;
+  });
+}
+function deleteExam(i){
+  exams.splice(i,1);
+  localStorage.setItem("exams",JSON.stringify(exams));
+  loadExam();
+}
+
+/* STUDENTS */
+function addStudent(){
+  students.push({name:stuName.value,user:stuUser.value,pass:stuPass.value});
+  localStorage.setItem("students",JSON.stringify(students));
+  alert("Saved");
+}
+function loadStudents(){
+  studentTable.innerHTML="<tr><th>#</th><th>Name</th><th>Action</th></tr>";
+  students.forEach((x,i)=>{
+    studentTable.innerHTML+=`<tr><td>${i+1}</td><td>${x.name}</td>
+    <td><button class="danger" onclick="deleteStudent(${i})">Delete</button></td></tr>`;
+  });
+}
+function deleteStudent(i){
+  students.splice(i,1);
+  localStorage.setItem("students",JSON.stringify(students));
+  loadStudents();
+}
+
+/* RESULTS */
+function loadResults(){
+  resultTable.innerHTML="<tr><th>Name</th><th>Score</th></tr>";
+  results.forEach(x=>{
+    resultTable.innerHTML+=`<tr><td>${x.name}</td><td>${x.score}</td></tr>`;
+  });
+}
+
+/* EXAM */
+function startExam(){
+  if(!questions.length || !exams.length) return alert("Exam not ready");
+  index=0; score=0; finished=false;
+  time = exams[0].time * 60;
+  show("examBox");
+  loadQuestion();
+  timer = setInterval(updateTimer,1000);
+}
+function updateTimer(){
+  time--;
+  timerText.textContent =
+    "Time: "+Math.floor(time/60)+":"+String(time%60).padStart(2,"0");
+  if(time<=0) finishExam();
+}
+function loadQuestion(){
+  if(index>=questions.length) return finishExam();
+  const x=questions[index];
+  questionText.textContent=x.q;
+  oa.textContent=x.a;
+  ob.textContent=x.b;
+  oc.textContent=x.c;
+  od.textContent=x.d;
+}
+function nextQuestion(){
+  const s=document.querySelector('input[name="opt"]:checked');
+  if(s && s.value===questions[index].ans) score++;
+  document.querySelectorAll('input[name="opt"]').forEach(o=>o.checked=false);
+  index++;
+  loadQuestion();
+}
+function finishExam(){
+  if(finished) return;
+  finished=true;
+  clearInterval(timer);
+  const name=localStorage.getItem("currentStudent");
+  results.push({name,score:`${score}/${questions.length}`});
+  localStorage.setItem("results",JSON.stringify(results));
+  show("resultBox");
+  rName.textContent=name;
+  rScore.textContent=`${score}/${questions.length}`;
+}
+
+/* LOGOUT */
+function logout(){
+  localStorage.removeItem("currentStudent");
+  show("loginBox");
+}
+</script>
+
+</body>
+</html>
